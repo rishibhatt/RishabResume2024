@@ -1,72 +1,84 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
-import { gsap, ScrollTrigger, reduceMotion, startSmoothScroll, scrollToTarget } from "./site/gsap";
-import Loader from "./site/Loader";
-import Cursor from "./site/Cursor";
-import Nav from "./site/Nav";
-import Footer from "./site/Footer";
-import { Home, WorkPage, ProjectPage } from "./site/Pages";
-import useMeta from "./site/useMeta";
+import { Sounds } from "tonette";
+import { PRODUCTS, SITE } from "./data";
+import { PlushFilter } from "./sprites";
+import Nav from "./Nav";
+import Home from "./Home";
+import CaseStudy from "./CaseStudy";
+import Board from "./Board";
+import Contact from "./Contact";
+import NotFound from "./NotFound";
 
-/** Ink curtain that lifts on every page change. */
-function Wipe({ pathname }) {
-  const el = useRef(null);
-  const prev = useRef(pathname);
-  useLayoutEffect(() => {
-    if (prev.current === pathname) return;
-    prev.current = pathname;
-    if (reduceMotion()) return;
-    gsap.fromTo(
-      el.current,
-      { yPercent: 0, display: "block" },
-      { yPercent: -100, duration: 0.8, ease: "expo.inOut", onComplete: () => gsap.set(el.current, { display: "none" }) }
-    );
+// Kept outside the component so tonette doesn't see a new object on every render.
+const sounds = { all: { preset: "Soft" } };
+
+const TITLE = "Rishab Bhatt | Design engineer and product engineer";
+const DESC = "Design engineer in Mohali, India. I draw the brand, design the interface and ship the code. Dossier, Links and APIForge are live, and Velvet is in progress.";
+
+function useMeta(pathname) {
+  useEffect(() => {
+    const p = PRODUCTS.find((x) => pathname === `/work/${x.id}`);
+    const title = p ? `${p.name} case study | Rishab Bhatt` : pathname === "/" ? TITLE : "Page not found | Rishab Bhatt";
+    const desc = p ? `${p.tagline} ${p.intro ?? p.built}`.slice(0, 158) : DESC;
+    const url = `${SITE}${p ? pathname : "/"}`;
+    document.title = title;
+    const set = (sel, value, attr = "content") => document.head.querySelector(sel)?.setAttribute(attr, value);
+    set('link[rel="canonical"]', url, "href");
+    set('meta[property="og:url"]', url);
+    for (const k of ['property="og:title"', 'name="twitter:title"']) set(`meta[${k}]`, title);
+    for (const k of ['name="description"', 'property="og:description"', 'name="twitter:description"']) set(`meta[${k}]`, desc);
   }, [pathname]);
-  return <div ref={el} className="wipe" aria-hidden="true" />;
+}
+
+/** Characters look at the pointer. */
+function useEyes() {
+  useEffect(() => {
+    let frame;
+    const look = (e) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        for (const el of document.querySelectorAll(".sprite .eyes")) {
+          const r = el.getBoundingClientRect();
+          const a = Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2);
+          el.style.transform = `translate(${Math.cos(a) * 0.6}px, ${Math.sin(a) * 0.4}px)`;
+        }
+      });
+    };
+    window.addEventListener("pointermove", look, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", look);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
 }
 
 export default function App() {
-  const { pathname, hash } = useLocation();
-  const [ready, setReady] = useState(false);
-  const done = useCallback(() => {
-    document.documentElement.style.overflow = "";
-    setReady(true);
-  }, []);
-  const introRoute = useRef(pathname === "/").current;
+  const { pathname, hash, key } = useLocation();
   useMeta(pathname);
+  useEyes();
 
-  useEffect(() => startSmoothScroll(), []);
   useEffect(() => {
-    document.fonts?.ready.then(() => ScrollTrigger.refresh());
-  }, []);
-
-  // top of page on a new route, or the #section when one is given
-  useEffect(() => {
-    if (!ready) return;
-    const id = setTimeout(() => {
-      const el = hash ? document.querySelector(hash) : null;
-      if (el) scrollToTarget(el);
-      else scrollToTarget(0, true);
-      ScrollTrigger.refresh();
-    }, 140);
-    return () => clearTimeout(id);
-  }, [pathname, hash, ready]);
+    const el = hash && document.getElementById(hash.slice(1));
+    if (el) el.scrollIntoView();
+    else window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname, hash, key]);
 
   return (
     <>
-      <Loader onDone={done} enabled={introRoute} />
-      <Wipe pathname={pathname} />
-      <Cursor />
-      <Nav ready={ready} />
-      <main>
+      <a className="skip" href="#main">Skip to content</a>
+      <PlushFilter />
+      <Nav />
+      <main id="main" key={pathname} className="page">
         <Routes>
-          <Route path="/" element={<Home ready={ready} />} />
-          <Route path="/work" element={<WorkPage />} />
-          <Route path="/work/:id" element={<ProjectPage />} />
-          <Route path="*" element={<Home ready={ready} />} />
+          <Route path="/" element={<Home />} />
+          <Route path="/work/:id" element={<CaseStudy />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      <Footer />
+      <Contact />
+      <Board />
+      <Sounds changes={sounds} />
     </>
   );
 }
